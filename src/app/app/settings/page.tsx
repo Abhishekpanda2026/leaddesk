@@ -15,6 +15,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { resolveAppUrl } from '@/lib/app-url';
 import { getCurrentUserWithTenant } from '@/lib/auth';
 import { dict } from '@/lib/i18n';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -87,10 +88,7 @@ async function SettingsContent() {
     })
   );
 
-  const appUrl = (process.env.APP_URL || 'http://localhost:3000').replace(
-    /\/+$/,
-    ''
-  );
+  const appUrl = await resolveAppUrl();
   const providerMode = getActiveWhatsAppProviderMode();
 
   return (

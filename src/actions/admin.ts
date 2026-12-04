@@ -6,6 +6,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { writeAuditLog } from '@/lib/admin-audit';
+import { resolveAppUrl } from '@/lib/app-url';
 import { requireSuperAdmin } from '@/lib/auth';
 import { sendEmail } from '@/lib/email';
 import {
@@ -151,9 +152,7 @@ export async function createClientAction(
       throw new Error(profileError.message);
     }
 
-    const appUrl = (
-      process.env.APP_URL?.trim() || 'http://localhost:3000'
-    ).replace(/\/+$/, '');
+    const appUrl = await resolveAppUrl();
     const loginUrl = `${appUrl}/login`;
 
     const welcomeTemplate = clientWelcomeTemplate({
@@ -427,9 +426,7 @@ export async function resetOwnerPasswordAction(tenantId: string): Promise<{
   let emailError: string | undefined;
 
   if (ownerEmail) {
-    const appUrl = (
-      process.env.APP_URL?.trim() || 'http://localhost:3000'
-    ).replace(/\/+$/, '');
+    const appUrl = await resolveAppUrl();
     const tpl = passwordResetTemplate({
       ownerName: owner.full_name || 'Owner',
       businessName: tenant?.name || 'LeadDesk',
@@ -496,10 +493,8 @@ export async function sendAdminTestEmailAction(
     };
   }
 
-  const appUrl = (
-    process.env.APP_URL?.trim() || 'http://localhost:3000'
-  ).replace(/\/+$/, '');
-  const tpl = testEmailTemplate({ appUrl });
+  const appUrl = await resolveAppUrl();
+  const tpl = testEmailTemplate({ appUrl, loginId: parsed.data.to });
   const res = await sendEmail({
     to: parsed.data.to,
     ...tpl,

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
+import { resolveAppUrl } from '@/lib/app-url';
 import { formatIstDateTime } from '@/lib/date';
 import { createDemoMagicToken } from '@/lib/demo/magic-token';
 import { seedDemoData } from '@/lib/demo/seed';
@@ -314,9 +315,7 @@ export async function POST(request: NextRequest) {
       userId: createdUserId,
     });
 
-    const appUrl = (
-      process.env.APP_URL?.trim() || request.nextUrl.origin
-    ).replace(/\/+$/, '');
+    const appUrl = await resolveAppUrl(request.nextUrl.origin);
     const loginUrl = `${appUrl}/login`;
     const magicLinkUrl = `${appUrl}/demo/enter?token=${encodeURIComponent(
       magicToken

@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getAdminClientDetail } from '@/lib/admin-query';
+import { resolveAppUrl } from '@/lib/app-url';
 import { formatIstDateTime, getServerNowMs } from '@/lib/date';
 import { getTemplateLabel } from '@/lib/whatsapp/templates';
 
@@ -41,10 +42,7 @@ async function AdminClientDetailContent({
   const { tenant, owner, leadsTotal, leadsThisMonth, leadsUncalled, messageLogs, auditLogs } =
     detail;
 
-  const appUrl = (process.env.APP_URL || 'http://localhost:3000').replace(
-    /\/+$/,
-    ''
-  );
+  const appUrl = await resolveAppUrl();
   const expiresIso = tenant.is_demo
     ? tenant.demo_expires_at
     : tenant.plan_expires_at;

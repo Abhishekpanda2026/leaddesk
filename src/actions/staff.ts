@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { resolveAppUrl } from '@/lib/app-url';
 import { getCurrentUserWithTenant } from '@/lib/auth';
 import { sendEmail } from '@/lib/email';
 import { staffInviteTemplate } from '@/lib/email/templates';
@@ -115,9 +116,7 @@ export async function createStaffAction(
     return { error: 'Could not set up staff profile. Please try again.' };
   }
 
-  const appUrl = (
-    process.env.APP_URL?.trim() || 'http://localhost:3000'
-  ).replace(/\/+$/, '');
+  const appUrl = await resolveAppUrl();
   const loginUrl = `${appUrl}/login`;
 
   const tpl = staffInviteTemplate({
