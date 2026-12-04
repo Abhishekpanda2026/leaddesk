@@ -56,6 +56,7 @@ export interface Profile {
   role: UserRole;
   full_name: string;
   phone: string | null;
+  demo_story_seen?: boolean;
   created_at: string;
 }
 

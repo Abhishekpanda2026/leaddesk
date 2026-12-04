@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { BusinessSettingsForm } from '@/components/settings/business-settings-form';
+import { ChangePasswordForm } from '@/components/settings/change-password-form';
 import { ConnectLeadSources } from '@/components/settings/connect-lead-sources';
 import {
   StaffManager,
@@ -59,6 +60,7 @@ async function SettingsContent() {
             </div>
           </CardContent>
         </Card>
+        <ChangePasswordForm isDemo={tenant.is_demo} />
       </div>
     );
   }
@@ -125,6 +127,8 @@ async function SettingsContent() {
           <StaffManager staff={staffWithEmail} />
         </>
       )}
+
+      <ChangePasswordForm isDemo={tenant.is_demo} />
     </div>
   );
 }

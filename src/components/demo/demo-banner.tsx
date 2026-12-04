@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { HelpCircle, Sparkles, X } from 'lucide-react';
+import { HelpCircle, PlayCircle, Sparkles, X } from 'lucide-react';
 import {
   sendDemoTestLeadAction,
   type SendDemoTestLeadResult,
@@ -13,9 +13,14 @@ import { dict } from '@/lib/i18n';
 interface DemoBannerProps {
   demoEndsLabel: string;
   onStartTour: () => void;
+  onReplayStory?: () => void;
 }
 
-export function DemoBanner({ demoEndsLabel, onStartTour }: DemoBannerProps) {
+export function DemoBanner({
+  demoEndsLabel,
+  onStartTour,
+  onReplayStory,
+}: DemoBannerProps) {
   const [isPending, startTransition] = useTransition();
   const [toast, setToast] = useState<SendDemoTestLeadResult | null>(null);
 
@@ -37,6 +42,19 @@ export function DemoBanner({ demoEndsLabel, onStartTour }: DemoBannerProps) {
           </p>
 
           <div className="flex flex-wrap items-center gap-2">
+            {onReplayStory ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onReplayStory}
+                className="h-9 bg-background px-3 text-xs font-medium"
+              >
+                <PlayCircle className="size-3.5" />
+                <span>Replay story</span>
+              </Button>
+            ) : null}
+
             <Button
               type="button"
               variant="outline"

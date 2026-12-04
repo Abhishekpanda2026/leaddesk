@@ -99,7 +99,8 @@ export async function createClientAction(
   }
 
   const admin = createAdminClient();
-  const password = generateStrongPassword();
+  const password =
+    parsed.data.plan === 'trial' ? 'User@123' : generateStrongPassword();
   let createdTenantId: string | null = null;
   let createdUserId: string | null = null;
 
@@ -161,6 +162,7 @@ export async function createClientAction(
       loginUrl,
       email: parsed.data.owner_email,
       password,
+      plan: tenant.plan,
     });
 
     const emailRes = await sendEmail({

@@ -342,22 +342,43 @@ export interface AdminDemoRequestRow {
   tenantStatus: string | null;
   demoExpiresAt: string | null;
   pageVisits: number;
+  storyWatchStatus: 'none' | 'partial' | 'complete';
+  lastSceneReached: string | null;
+  usedCalculator: boolean;
+}
+
+function parseSceneNumber(sceneId: string | null): number {
+  if (!sceneId) return -1;
+  const match = /^scene-(\d+)$/.exec(sceneId);
+  return match ? Number(match[1]) : -1;
 }
 
 export async function getAdminDemoRequests(): Promise<AdminDemoRequestRow[]> {
   const admin = createAdminClient();
 
-  const [{ data: requests }, { data: pageEvents }] = await Promise.all([
-    admin
-      .from('demo_requests')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .returns<DemoRequest[]>(),
-    admin
-      .from('demo_page_events')
-      .select('demo_request_id')
-      .returns<{ demo_request_id: string | null }[]>(),
-  ]);
+  const [{ data: requests }, { data: pageEvents }, storyEventsRes] =
+    await Promise.all([
+      admin
+        .from('demo_requests')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .returns<DemoRequest[]>(),
+      admin
+        .from('demo_page_events')
+        .select('demo_request_id')
+        .returns<{ demo_request_id: string | null }[]>(),
+      admin
+        .from('demo_events')
+        .select('demo_request_id, event, scene_id')
+        .not('demo_request_id', 'is', null)
+        .returns<
+          {
+            demo_request_id: string | null;
+            event: string;
+            scene_id: string | null;
+          }[]
+        >(),
+    ]);
 
   const list = requests ?? [];
   const tenantIds = Array.from(
@@ -393,8 +414,53 @@ export async function getAdminDemoRequests(): Promise<AdminDemoRequestRow[]> {
     }
   }
 
+  const storyStatsMap = new Map<
+    string,
+    {
+      started: boolean;
+      completed: boolean;
+      usedCalculator: boolean;
+      maxSceneIndex: number;
+    }
+  >();
+
+  for (const ev of storyEventsRes.data ?? []) {
+    if (!ev.demo_request_id) continue;
+    const prev = storyStatsMap.get(ev.demo_request_id) ?? {
+      started: false,
+      completed: false,
+      usedCalculator: false,
+      maxSceneIndex: -1,
+    };
+
+    if (ev.event === 'story_started' || ev.event === 'scene_viewed') {
+      prev.started = true;
+    }
+    if (ev.event === 'story_completed') {
+      prev.completed = true;
+      prev.started = true;
+    }
+    if (ev.event === 'calculator_used') {
+      prev.usedCalculator = true;
+    }
+    const idx = parseSceneNumber(ev.scene_id);
+    if (idx > prev.maxSceneIndex) {
+      prev.maxSceneIndex = idx;
+    }
+
+    storyStatsMap.set(ev.demo_request_id, prev);
+  }
+
   return list.map((req) => {
     const tenant = req.tenant_id ? tenantMap.get(req.tenant_id) : undefined;
+    const story = storyStatsMap.get(req.id);
+    const storyWatchStatus: AdminDemoRequestRow['storyWatchStatus'] =
+      story?.completed ? 'complete' : story?.started ? 'partial' : 'none';
+    const lastSceneReached =
+      story && story.maxSceneIndex >= 0
+        ? `Scene ${story.maxSceneIndex + 1} / 15`
+        : null;
+
     return {
       request: req,
       tenantName: tenant?.name ?? null,
@@ -402,6 +468,9 @@ export async function getAdminDemoRequests(): Promise<AdminDemoRequestRow[]> {
       tenantStatus: tenant?.status ?? null,
       demoExpiresAt: tenant?.demo_expires_at ?? null,
       pageVisits: visitCountMap.get(req.id) ?? 0,
+      storyWatchStatus,
+      lastSceneReached,
+      usedCalculator: Boolean(story?.usedCalculator),
     };
   });
 }

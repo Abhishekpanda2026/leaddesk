@@ -42,6 +42,7 @@ async function AppGuard({ children }: { children: ReactNode }) {
       role={current.profile.role}
       isDemo={current.tenant.is_demo}
       demoEndsLabel={demoEndsLabel}
+      demoStorySeen={Boolean(current.profile.demo_story_seen)}
       impersonatingTenantName={current.impersonation?.tenantName ?? null}
     >
       {children}

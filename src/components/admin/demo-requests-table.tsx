@@ -39,6 +39,18 @@ function getDemoStatusBadgeClass(status: string): string {
   }
 }
 
+function getStoryBadgeClass(status: 'none' | 'partial' | 'complete'): string {
+  switch (status) {
+    case 'complete':
+      return 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20';
+    case 'partial':
+      return 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20';
+    case 'none':
+    default:
+      return 'bg-muted text-muted-foreground border-border';
+  }
+}
+
 export function DemoRequestsTable({ rows }: { rows: AdminDemoRequestRow[] }) {
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{
@@ -121,11 +133,22 @@ export function DemoRequestsTable({ rows }: { rows: AdminDemoRequestRow[] }) {
 
       {/* Mobile cards */}
       <div className="space-y-3 md:hidden">
-        {rows.map(({ request: r, demoExpiresAt, pageVisits, tenantIsDemo }) => {
-          const isHot =
-            r.login_count >= 2 &&
-            r.status !== 'converted' &&
-            r.status !== 'expired';
+        {rows.map(
+          ({
+            request: r,
+            demoExpiresAt,
+            pageVisits,
+            tenantIsDemo,
+            storyWatchStatus,
+            lastSceneReached,
+            usedCalculator,
+          }) => {
+            const isHot =
+              (r.login_count >= 2 ||
+                storyWatchStatus === 'complete' ||
+                usedCalculator) &&
+              r.status !== 'converted' &&
+              r.status !== 'expired';
 
           return (
             <Card
@@ -168,6 +191,16 @@ export function DemoRequestsTable({ rows }: { rows: AdminDemoRequestRow[] }) {
                   <div>
                     Expires:{' '}
                     {demoExpiresAt ? formatIstDateTime(demoExpiresAt) : '—'}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span>Story:</span>
+                    <Badge className={getStoryBadgeClass(storyWatchStatus)}>
+                      {storyWatchStatus}
+                    </Badge>
+                  </div>
+                  <div>
+                    Last scene: {lastSceneReached ?? '—'}
+                    {usedCalculator ? ' · Calc' : ''}
                   </div>
                 </div>
 
@@ -228,6 +261,8 @@ export function DemoRequestsTable({ rows }: { rows: AdminDemoRequestRow[] }) {
               <th className="px-4 py-3">Prospect</th>
               <th className="px-4 py-3">Created</th>
               <th className="px-4 py-3">Engagement</th>
+              <th className="px-4 py-3">Watched story</th>
+              <th className="px-4 py-3">Last scene reached</th>
               <th className="px-4 py-3">Last login</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3 text-right">Actions</th>
@@ -235,9 +270,19 @@ export function DemoRequestsTable({ rows }: { rows: AdminDemoRequestRow[] }) {
           </thead>
           <tbody className="divide-y">
             {rows.map(
-              ({ request: r, demoExpiresAt, pageVisits, tenantIsDemo }) => {
+              ({
+                request: r,
+                demoExpiresAt,
+                pageVisits,
+                tenantIsDemo,
+                storyWatchStatus,
+                lastSceneReached,
+                usedCalculator,
+              }) => {
                 const isHot =
-                  r.login_count >= 2 &&
+                  (r.login_count >= 2 ||
+                    storyWatchStatus === 'complete' ||
+                    usedCalculator) &&
                   r.status !== 'converted' &&
                   r.status !== 'expired';
 
@@ -276,6 +321,23 @@ export function DemoRequestsTable({ rows }: { rows: AdminDemoRequestRow[] }) {
                       <span className="font-semibold">{r.login_count}</span>{' '}
                       logins ·{' '}
                       <span className="font-medium">{pageVisits}</span> visits
+                    </td>
+
+                    <td className="px-4 py-3 align-middle">
+                      <div className="flex items-center gap-1.5">
+                        <Badge className={getStoryBadgeClass(storyWatchStatus)}>
+                          {storyWatchStatus}
+                        </Badge>
+                        {usedCalculator ? (
+                          <Badge variant="outline" className="text-[10px]">
+                            Calc
+                          </Badge>
+                        ) : null}
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3 align-middle text-xs text-muted-foreground">
+                      {lastSceneReached ?? '—'}
                     </td>
 
                     <td className="px-4 py-3 align-middle text-xs text-muted-foreground">

@@ -8,7 +8,6 @@ import { sendEmail } from '@/lib/email';
 import { demoCredentialsTemplate } from '@/lib/email/templates';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getTenantBlockReason } from '@/lib/tenant-status';
 import {
   demoRequestSchema,
   type DemoBusinessType,
@@ -40,8 +39,33 @@ function buildDemoSlug(name: string): string {
   return `demo-${base || 'account'}-${suffix}`;
 }
 
-function generateStrongPassword(): string {
-  return `Ld#${randomBytes(6).toString('base64url')}9!`;
+const DEFAULT_DEMO_PASSWORD = 'User@123';
+
+async function findAuthUserByEmail(
+  admin: ReturnType<typeof createAdminClient>,
+  email: string
+): Promise<{ id: string; email?: string } | null> {
+  const target = email.toLowerCase();
+  let page = 1;
+  while (true) {
+    const { data, error } = await admin.auth.admin.listUsers({
+      page,
+      perPage: 200,
+    });
+    if (error || !data?.users?.length) {
+      return null;
+    }
+    const found = data.users.find(
+      (u) => u.email?.toLowerCase() === target
+    );
+    if (found) {
+      return { id: found.id, email: found.email };
+    }
+    if (data.users.length < 200) {
+      return null;
+    }
+    page += 1;
+  }
 }
 
 async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
@@ -80,7 +104,7 @@ async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
 
 export async function POST(request: NextRequest) {
   const ip = getClientIp(request);
-  const ipLimit = checkRateLimit(`demo:ip:${ip}`, 5, 10 * 60_000);
+  const ipLimit = checkRateLimit(`demo:ip:${ip}`, 20, 10 * 60_000);
   if (!ipLimit.allowed) {
     return NextResponse.json(
       { ok: false, error: 'Too many demo requests. Please try again shortly.' },
@@ -159,64 +183,67 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   const { name, email, whatsapp, business_type } = parsed.data;
 
-  // Enforce one active demo per email and per WhatsApp number
-  const [byEmailRes, byWhatsappRes] = await Promise.all([
-    admin
-      .from('demo_requests')
-      .select('id, tenant_id, status')
-      .eq('email', email)
-      .in('status', ['created', 'active'])
-      .returns<Pick<DemoRequest, 'id' | 'tenant_id' | 'status'>[]>(),
-    admin
-      .from('demo_requests')
-      .select('id, tenant_id, status')
-      .eq('whatsapp', whatsapp)
-      .in('status', ['created', 'active'])
-      .returns<Pick<DemoRequest, 'id' | 'tenant_id' | 'status'>[]>(),
-  ]);
+  // Protect real client / super_admin accounts from being overwritten by /demo
+  const existingAuthUser = await findAuthUserByEmail(admin, email);
+  if (existingAuthUser) {
+    const { data: existingProfile } = await admin
+      .from('profiles')
+      .select('role, tenant_id')
+      .eq('id', existingAuthUser.id)
+      .maybeSingle<{ role: string; tenant_id: string | null }>();
 
-  const candidateRequests = [
-    ...(byEmailRes.data ?? []),
-    ...(byWhatsappRes.data ?? []),
-  ];
-  const tenantIds = Array.from(
-    new Set(
-      candidateRequests
-        .map((r) => r.tenant_id)
-        .filter((id): id is string => Boolean(id))
-    )
-  );
-
-  if (tenantIds.length > 0) {
-    const { data: activeTenants } = await admin
-      .from('tenants')
-      .select('id, status, is_demo, demo_expires_at')
-      .in('id', tenantIds)
-      .returns<
-        Pick<Tenant, 'id' | 'status' | 'is_demo' | 'demo_expires_at'>[]
-      >();
-
-    const hasActiveDemo = (activeTenants ?? []).some(
-      (t) => getTenantBlockReason(t) === null
-    );
-    if (hasActiveDemo) {
+    if (existingProfile?.role === 'super_admin') {
       return NextResponse.json(
         {
           ok: false,
           error:
-            'An active demo already exists for this email or WhatsApp number. Please check your email or sign in at /login.',
+            'This email belongs to an admin account. Please sign in at /login.',
         },
         { status: 409 }
       );
     }
+
+    if (existingProfile?.tenant_id) {
+      const { data: existingTenant } = await admin
+        .from('tenants')
+        .select('id, is_demo')
+        .eq('id', existingProfile.tenant_id)
+        .maybeSingle<Pick<Tenant, 'id' | 'is_demo'>>();
+
+      if (existingTenant && !existingTenant.is_demo) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              'This email belongs to an existing client account. Please sign in at /login.',
+          },
+          { status: 409 }
+        );
+      }
+    }
   }
+
+  // Expire any previous non-converted demo requests for this email or WhatsApp
+  await Promise.all([
+    admin
+      .from('demo_requests')
+      .update({ status: 'expired' })
+      .eq('email', email)
+      .in('status', ['created', 'active']),
+    admin
+      .from('demo_requests')
+      .update({ status: 'expired' })
+      .eq('whatsapp', whatsapp)
+      .in('status', ['created', 'active']),
+  ]);
 
   const expiresAtIso = new Date(Date.now() + SEVEN_DAYS_MS).toISOString();
   const tenantName = getDemoTenantName(name, business_type);
-  const password = generateStrongPassword();
+  const password = DEFAULT_DEMO_PASSWORD;
 
   let createdTenantId: string | null = null;
   let createdUserId: string | null = null;
+  let reusedExistingAuthUser = false;
 
   try {
     const { data: tenant, error: tenantError } = await admin
@@ -246,40 +273,44 @@ export async function POST(request: NextRequest) {
     }
     createdTenantId = tenant.id;
 
-    const { data: authData, error: authError } =
-      await admin.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-        user_metadata: { full_name: name },
-      });
-
-    if (authError || !authData.user) {
-      const alreadyExists = authError?.message
-        .toLowerCase()
-        .includes('already');
-      if (alreadyExists) {
-        await admin.from('tenants').delete().eq('id', tenant.id);
-        return NextResponse.json(
-          {
-            ok: false,
-            error:
-              'An account with this email already exists. Please sign in at /login or use a different email.',
-          },
-          { status: 409 }
-        );
+    if (existingAuthUser) {
+      const { error: updateUserError } =
+        await admin.auth.admin.updateUserById(existingAuthUser.id, {
+          password,
+          email_confirm: true,
+          user_metadata: { full_name: name },
+        });
+      if (updateUserError) {
+        throw new Error(updateUserError.message || 'Could not prepare demo login.');
       }
-      throw new Error(authError?.message || 'Could not create demo login.');
-    }
-    createdUserId = authData.user.id;
+      createdUserId = existingAuthUser.id;
+      reusedExistingAuthUser = true;
+    } else {
+      const { data: authData, error: authError } =
+        await admin.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: true,
+          user_metadata: { full_name: name },
+        });
 
-    const { error: profileError } = await admin.from('profiles').insert({
-      id: createdUserId,
-      tenant_id: tenant.id,
-      role: 'owner',
-      full_name: name,
-      phone: whatsapp,
-    });
+      if (authError || !authData.user) {
+        throw new Error(authError?.message || 'Could not create demo login.');
+      }
+      createdUserId = authData.user.id;
+    }
+
+    const { error: profileError } = await admin.from('profiles').upsert(
+      {
+        id: createdUserId,
+        tenant_id: tenant.id,
+        role: 'owner',
+        full_name: name,
+        phone: whatsapp,
+        demo_story_seen: false,
+      },
+      { onConflict: 'id' }
+    );
 
     if (profileError) {
       throw new Error(profileError.message);
@@ -354,7 +385,7 @@ export async function POST(request: NextRequest) {
     );
   } catch (err) {
     console.error('[POST /api/demo] provisioning failed:', err);
-    if (createdUserId) {
+    if (createdUserId && !reusedExistingAuthUser) {
       await admin.auth.admin.deleteUser(createdUserId);
     }
     if (createdTenantId) {

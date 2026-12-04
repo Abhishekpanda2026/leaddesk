@@ -3,12 +3,13 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart3, MessageSquare, Settings, ShieldAlert, Users } from 'lucide-react';
+import { BarChart3, MessageSquare, PlayCircle, Settings, ShieldAlert, Users } from 'lucide-react';
 import { cn } from 'cn';
 import { exitImpersonationAction } from '@/actions/admin';
 import { DemoBanner } from '@/components/demo/demo-banner';
 import { DemoPageTracker } from '@/components/demo/demo-page-tracker';
 import { DemoTour } from '@/components/demo/demo-tour';
+import { DemoStoryModal } from '@/components/story/DemoStoryModal';
 import { LogoutButton } from '@/components/layout/logout-button';
 import { Badge } from '@/components/ui/badge';
 import { dict } from '@/lib/i18n';
@@ -21,6 +22,7 @@ interface AppShellProps {
   role: UserRole;
   isDemo: boolean;
   demoEndsLabel?: string | null;
+  demoStorySeen?: boolean;
   impersonatingTenantName?: string | null;
   children: ReactNode;
 }
@@ -44,11 +46,13 @@ export function AppShell({
   role,
   isDemo,
   demoEndsLabel,
+  demoStorySeen = true,
   impersonatingTenantName,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
   const [tourOpen, setTourOpen] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(isDemo && !demoStorySeen);
   const navItems = role === 'owner' ? ownerNavItems : staffNavItems;
 
   const isActive = (href: string) => {
@@ -92,6 +96,14 @@ export function AppShell({
         </nav>
 
         <div className="border-t p-3 space-y-2">
+          <button
+            type="button"
+            onClick={() => setStoryOpen(true)}
+            className="flex h-10 w-full items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+          >
+            <PlayCircle className="size-4 shrink-0" />
+            <span>Watch workflow (70s)</span>
+          </button>
           <div className="px-2 py-1">
             <p className="truncate text-sm font-medium">{userName}</p>
             <p className="text-xs capitalize text-muted-foreground">{role}</p>
@@ -106,7 +118,17 @@ export function AppShell({
           <span className="truncate text-base font-semibold">{tenantName}</span>
           {isDemo ? <Badge variant="secondary">Demo</Badge> : null}
         </div>
-        <LogoutButton compact />
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setStoryOpen(true)}
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300"
+          >
+            <PlayCircle className="size-3.5" />
+            <span>Story</span>
+          </button>
+          <LogoutButton compact />
+        </div>
       </header>
 
       {/* Main column */}
@@ -137,6 +159,7 @@ export function AppShell({
             <DemoBanner
               demoEndsLabel={demoEndsLabel}
               onStartTour={() => setTourOpen(true)}
+              onReplayStory={() => setStoryOpen(true)}
             />
             <DemoTour
               tenantId={tenantId}
@@ -146,6 +169,13 @@ export function AppShell({
             <DemoPageTracker />
           </>
         ) : null}
+
+        <DemoStoryModal
+          open={storyOpen}
+          onClose={() => setStoryOpen(false)}
+          isDemoTenant={isDemo}
+          markSeenOnOpen={isDemo && !demoStorySeen}
+        />
 
         <main className="flex-1 p-4 pb-24 md:p-8 md:pb-8">
           <div className="mx-auto w-full max-w-6xl">{children}</div>

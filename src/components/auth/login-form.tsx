@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
+import Link from 'next/link';
 import { loginAction, type LoginActionState } from '@/actions/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -46,7 +47,15 @@ export function LoginForm({ initialError }: { initialError?: string }) {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="password">{dict.auth.passwordLabel}</Label>
+        <div className="flex items-center justify-between">
+          <Label htmlFor="password">{dict.auth.passwordLabel}</Label>
+          <Link
+            href="/forgot-password"
+            className="text-xs font-medium text-primary hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
         <Input
           id="password"
           name="password"

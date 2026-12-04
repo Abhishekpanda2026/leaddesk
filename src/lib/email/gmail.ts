@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import nodemailer, { type Transporter } from 'nodemailer';
 import type {
   EmailProvider,
@@ -42,12 +44,31 @@ export class GmailProvider implements EmailProvider {
   async send(input: EmailSendInput): Promise<EmailSendResult> {
     try {
       const transporter = getGmailTransporter(this.user, this.pass);
+      const needsInlinePhoto = input.html.includes('cid:leaddesk-founder-photo');
+      const photoPath = join(
+        process.cwd(),
+        'public',
+        'email',
+        'leaddesk-founder-photo.jpg'
+      );
+      const attachments =
+        needsInlinePhoto && existsSync(photoPath)
+          ? [
+              {
+                filename: 'leaddesk-founder-photo.jpg',
+                path: photoPath,
+                cid: 'leaddesk-founder-photo',
+              },
+            ]
+          : undefined;
+
       await transporter.sendMail({
         from: `"${this.fromName}" <${this.user}>`,
         to: input.to,
         subject: input.subject,
         html: input.html,
         text: input.text,
+        attachments,
       });
 
       return {

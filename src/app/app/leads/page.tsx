@@ -5,6 +5,7 @@ import { Download } from 'lucide-react';
 import { AddLeadModal } from '@/components/leads/add-lead-modal';
 import { LeadFilters } from '@/components/leads/lead-filters';
 import { LeadsList } from '@/components/leads/leads-list';
+import { DemoStoryHeroCard } from '@/components/story/DemoStoryHeroCard';
 import { buttonVariants } from '@/components/ui/button';
 import { getCurrentUserWithTenant } from '@/lib/auth';
 import { dict } from '@/lib/i18n';
@@ -59,6 +60,8 @@ async function LeadsDashboardContent({
 
   return (
     <div className="space-y-4">
+      <DemoStoryHeroCard isDemoTenant={current.tenant.is_demo} />
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
