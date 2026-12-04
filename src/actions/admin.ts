@@ -4,9 +4,15 @@ import { randomBytes } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { z } from 'zod';
 import { writeAuditLog } from '@/lib/admin-audit';
 import { requireSuperAdmin } from '@/lib/auth';
-import { sendClientWelcomeEmail } from '@/lib/email/resend';
+import { sendEmail } from '@/lib/email';
+import {
+  clientWelcomeTemplate,
+  passwordResetTemplate,
+  testEmailTemplate,
+} from '@/lib/email/templates';
 import {
   IMPERSONATION_COOKIE_NAME,
   IMPERSONATION_TTL_MS,
@@ -40,6 +46,8 @@ function buildClientSlug(name: string): string {
 
 export interface CreateClientActionState {
   success?: boolean;
+  emailSent?: boolean;
+  emailError?: string;
   error?: string;
   fieldErrors?: {
     business_name?: string;
@@ -148,12 +156,18 @@ export async function createClientAction(
     ).replace(/\/+$/, '');
     const loginUrl = `${appUrl}/login`;
 
-    await sendClientWelcomeEmail({
-      to: parsed.data.owner_email,
+    const welcomeTemplate = clientWelcomeTemplate({
       ownerName: parsed.data.owner_name,
       businessName: tenant.name,
       loginUrl,
+      email: parsed.data.owner_email,
       password,
+    });
+
+    const emailRes = await sendEmail({
+      to: parsed.data.owner_email,
+      ...welcomeTemplate,
+      tenantId: tenant.id,
     });
 
     await writeAuditLog({
@@ -165,6 +179,7 @@ export async function createClientAction(
         owner_email: parsed.data.owner_email,
         plan: tenant.plan,
         business_type: tenant.business_type,
+        email_sent: emailRes.ok,
       },
     });
 
@@ -173,6 +188,8 @@ export async function createClientAction(
 
     return {
       success: true,
+      emailSent: emailRes.ok,
+      emailError: emailRes.error,
       credentials: {
         tenantId: tenant.id,
         tenantName: tenant.name,
@@ -361,6 +378,8 @@ export async function resetOwnerPasswordAction(tenantId: string): Promise<{
   success?: boolean;
   email?: string;
   password?: string;
+  emailSent?: boolean;
+  emailError?: string;
   error?: string;
 }> {
   const actor = await requireSuperAdmin();
@@ -374,13 +393,20 @@ export async function resetOwnerPasswordAction(tenantId: string): Promise<{
   }
 
   const admin = createAdminClient();
-  const { data: owner } = await admin
-    .from('profiles')
-    .select('id')
-    .eq('tenant_id', parsed.data.tenant_id)
-    .eq('role', 'owner')
-    .limit(1)
-    .maybeSingle<Pick<Profile, 'id'>>();
+  const [{ data: tenant }, { data: owner }] = await Promise.all([
+    admin
+      .from('tenants')
+      .select('id, name')
+      .eq('id', parsed.data.tenant_id)
+      .maybeSingle<Pick<Tenant, 'id' | 'name'>>(),
+    admin
+      .from('profiles')
+      .select('id, full_name')
+      .eq('tenant_id', parsed.data.tenant_id)
+      .eq('role', 'owner')
+      .limit(1)
+      .maybeSingle<Pick<Profile, 'id' | 'full_name'>>(),
+  ]);
 
   if (!owner) {
     return { error: 'No owner user found for this client.' };
@@ -396,19 +422,112 @@ export async function resetOwnerPasswordAction(tenantId: string): Promise<{
     return { error: 'Could not reset owner password.' };
   }
 
+  const ownerEmail = updatedUser.user.email ?? undefined;
+  let emailSent = false;
+  let emailError: string | undefined;
+
+  if (ownerEmail) {
+    const appUrl = (
+      process.env.APP_URL?.trim() || 'http://localhost:3000'
+    ).replace(/\/+$/, '');
+    const tpl = passwordResetTemplate({
+      ownerName: owner.full_name || 'Owner',
+      businessName: tenant?.name || 'LeadDesk',
+      loginUrl: `${appUrl}/login`,
+      email: ownerEmail,
+      password: newPassword,
+    });
+    const emailRes = await sendEmail({
+      to: ownerEmail,
+      ...tpl,
+      tenantId: parsed.data.tenant_id,
+    });
+    emailSent = emailRes.ok;
+    emailError = emailRes.error;
+  }
+
   await writeAuditLog({
     actorId: actor.user.id,
     tenantId: parsed.data.tenant_id,
     action: 'owner_password_reset',
-    meta: { owner_id: owner.id, email: updatedUser.user.email ?? null },
+    meta: {
+      owner_id: owner.id,
+      email: ownerEmail ?? null,
+      email_sent: emailSent,
+    },
   });
 
   revalidatePath(`/admin/clients/${parsed.data.tenant_id}`);
 
   return {
     success: true,
-    email: updatedUser.user.email ?? undefined,
+    email: ownerEmail,
     password: newPassword,
+    emailSent,
+    emailError,
+  };
+}
+
+export interface SendTestEmailActionState {
+  success?: boolean;
+  message?: string;
+  error?: string;
+}
+
+const testEmailRecipientSchema = z.object({
+  to: z.string().trim().email('Enter a valid email address.'),
+});
+
+export async function sendAdminTestEmailAction(
+  _prevState: SendTestEmailActionState,
+  formData: FormData
+): Promise<SendTestEmailActionState> {
+  const actor = await requireSuperAdmin();
+  if (!actor) {
+    return { error: 'Unauthorized.' };
+  }
+
+  const parsed = testEmailRecipientSchema.safeParse({
+    to: formData.get('to') ?? '',
+  });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? 'Enter a valid email address.',
+    };
+  }
+
+  const appUrl = (
+    process.env.APP_URL?.trim() || 'http://localhost:3000'
+  ).replace(/\/+$/, '');
+  const tpl = testEmailTemplate({ appUrl });
+  const res = await sendEmail({
+    to: parsed.data.to,
+    ...tpl,
+    tenantId: null,
+  });
+
+  await writeAuditLog({
+    actorId: actor.user.id,
+    tenantId: null,
+    action: 'test_email_sent',
+    meta: { to: parsed.data.to, ok: res.ok, error: res.error ?? null },
+  });
+
+  revalidatePath('/admin/email-test');
+  revalidatePath('/admin');
+
+  if (!res.ok) {
+    return {
+      error: res.error || 'Could not send test email.',
+    };
+  }
+
+  return {
+    success: true,
+    message:
+      res.provider === 'console'
+        ? `Logged test email to server console for ${parsed.data.to} (Gmail SMTP not configured yet).`
+        : `Test email sent successfully to ${parsed.data.to}.`,
   };
 }
 

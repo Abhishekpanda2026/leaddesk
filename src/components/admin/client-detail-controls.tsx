@@ -85,6 +85,8 @@ export function ClientDetailControls({
   const [resetCreds, setResetCreds] = useState<{
     email?: string;
     password: string;
+    emailSent?: boolean;
+    emailError?: string;
   } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -141,7 +143,12 @@ export function ClientDetailControls({
       if (res.error) {
         setActionError(res.error);
       } else if (res.password) {
-        setResetCreds({ email: res.email, password: res.password });
+        setResetCreds({
+          email: res.email,
+          password: res.password,
+          emailSent: res.emailSent,
+          emailError: res.emailError,
+        });
       }
     });
   }
@@ -331,7 +338,9 @@ export function ClientDetailControls({
           {resetCreds ? (
             <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-sm">
               <p className="font-semibold">
-                New owner password (shown once):
+                {resetCreds.emailSent
+                  ? 'Password reset & emailed (shown once):'
+                  : 'Password reset, but email could not be sent. Share manually:'}
               </p>
               <p>
                 Email:{' '}

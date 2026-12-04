@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Building2, FlaskConical, LayoutDashboard } from 'lucide-react';
+import { Building2, FlaskConical, LayoutDashboard, Mail } from 'lucide-react';
 import { cn } from 'cn';
 import { LogoutButton } from '@/components/layout/logout-button';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +22,7 @@ const navItems = [
     label: dict.nav.demoRequests,
     icon: FlaskConical,
   },
+  { href: '/admin/email-test', label: 'Email test', icon: Mail },
 ];
 
 export function AdminShell({ userName, children }: AdminShellProps) {
@@ -90,7 +91,7 @@ export function AdminShell({ userName, children }: AdminShellProps) {
       {/* Mobile bottom navigation */}
       <nav
         aria-label="Admin"
-        className="fixed inset-x-0 bottom-0 z-20 grid h-16 grid-cols-3 border-t bg-background md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid h-16 grid-cols-4 border-t bg-background md:hidden"
       >
         {navItems.map((item) => {
           const Icon = item.icon;

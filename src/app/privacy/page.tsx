@@ -57,8 +57,9 @@ export default function PrivacyPolicyPage() {
               </h2>
               <p>
                 LeadDesk uses Supabase (database and authentication), Vercel
-                (application hosting), Resend (transactional email), and Meta
-                WhatsApp Cloud API (optional WhatsApp notifications when enabled).
+                (application hosting), Gmail SMTP / configured email provider
+                (transactional email), and Meta WhatsApp Cloud API (optional
+                WhatsApp notifications when enabled).
               </p>
             </section>
 

@@ -12,7 +12,7 @@ Leads from ads and forms land in a mobile-first dashboard, trigger instant Whats
 - **Styling:** Tailwind CSS v4 + shadcn/ui + Lucide icons
 - **Database & Auth:** Supabase (Postgres, Auth, `@supabase/ssr`, Row Level Security)
 - **Validation:** Zod
-- **Email:** Resend
+- **Email:** Gmail SMTP (`nodemailer`) behind an `EmailProvider` abstraction
 - **Hosting & Cron:** Vercel
 
 ---
@@ -46,6 +46,7 @@ Every business table carries `tenant_id` and enforces Row Level Security (`RLS`)
    3. `supabase/migrations/003_demo_support.sql` — `demo_magic_tokens` and `demo_page_events`
    4. `supabase/migrations/004_admin_audit_logs.sql` — `tenants.plan_expires_at` and `audit_logs`
    5. `supabase/migrations/005_reports.sql` — weekly `reports` snapshot table
+   6. `supabase/migrations/006_email_logs.sql` — `email_logs` table with `super_admin`-only RLS
 
 4. **Seed your Super Admin account:**
    ```powershell
@@ -69,8 +70,9 @@ Every business table carries `tenant_id` and enforces Row Level Security (`RLS`)
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | **Server-only** Supabase service role / secret key (never prefix with `NEXT_PUBLIC_`) |
 | `APP_URL` | Yes | Canonical base URL (e.g. `http://localhost:3000` or `https://app.yourdomain.com`) |
 | `CRON_SECRET` | Yes | Random secret protecting `/api/cron/*` and signing tokens |
-| `RESEND_API_KEY` | Optional | Resend API key (falls back to server console logging when unset) |
-| `EMAIL_FROM` | Optional | Verified sender address, e.g. `"LeadDesk <noreply@yourdomain.com>"` |
+| `GMAIL_USER` | Optional | Your Gmail address (falls back to console logging in dev if unset) |
+| `GMAIL_APP_PASSWORD` | Optional | 16-character Google App Password (never use your normal Gmail password) |
+| `EMAIL_FROM_NAME` | Optional | Sender display name (defaults to `LeadDesk`) |
 | `WHATSAPP_PROVIDER` | Yes | `mock` (default, writes to `message_logs`) or `cloud` |
 | `WHATSAPP_TOKEN` | Cloud only | Meta WhatsApp Cloud API permanent System User token |
 | `WHATSAPP_PHONE_ID` | Cloud only | Meta WhatsApp Business Phone Number ID |
@@ -136,3 +138,26 @@ curl.exe -H "Authorization: Bearer <CRON_SECRET>" "http://localhost:3000/api/cro
    WHATSAPP_PHONE_ID=<phone-number-id>
    ```
 6. Send a test alert from `/app/settings` and verify delivery in `/app/messages`.
+
+---
+
+## Email Setup (Gmail SMTP)
+
+LeadDesk uses Gmail SMTP via `nodemailer` (`src/lib/email/`) for low-volume transactional emails (demo credentials, client welcomes, staff invites, and password resets).
+
+### How to Create a Gmail App Password
+1. Open your Google Account → **Security** → enable **2-Step Verification** if it is not already on.
+2. Search for **App passwords** (or open `https://myaccount.google.com/apppasswords`).
+3. Enter an app name such as `LeadDesk` and click **Create**.
+4. Copy the 16-character App Password (spaces can be removed) and set in `.env.local` (and Vercel):
+   ```env
+   GMAIL_USER=your-email@gmail.com
+   GMAIL_APP_PASSWORD=xxxx xxxx xxxx xxxx
+   EMAIL_FROM_NAME="LeadDesk"
+   ```
+
+> **Low-Volume Note:** Gmail SMTP is intended only for low-volume transactional use (Google enforces strict daily sending caps on standard accounts). LeadDesk stops sending at **400 emails per day** (`Daily Gmail limit protection`) and warns on `/admin` starting at 320/day.
+
+### Switching to Another Email Provider Later
+1. Implement `EmailProvider` (`send({ to, subject, html, text })`) in a new file under `src/lib/email/` (for example, AWS SES, Postmark, or another provider).
+2. Update `getEmailProvider()` in `src/lib/email/index.ts` to return your new provider. All call sites (`/api/demo`, `/admin`, `/app/settings`) use `sendEmail()` and require no changes.

@@ -154,3 +154,13 @@ export interface ReportSnapshot {
   breakdown: Record<string, unknown>;
   created_at: string;
 }
+
+export interface EmailLog {
+  id: string;
+  tenant_id: string | null;
+  to_email: string;
+  subject: string;
+  status: 'sent' | 'failed' | 'logged';
+  error: string | null;
+  created_at: string;
+}

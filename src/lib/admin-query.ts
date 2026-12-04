@@ -1,11 +1,13 @@
 import 'server-only';
 
 import { getIstDaysAgoStartIso, getIstMonthStartIso } from '@/lib/date';
+import { getTodayEmailsSentCount } from '@/lib/email';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { AdminClientFilters } from '@/lib/validators/admin';
 import type {
   AuditLog,
   DemoRequest,
+  EmailLog,
   MessageLog,
   Profile,
   Tenant,
@@ -42,6 +44,7 @@ export interface AdminOverviewStats {
   activeDemos: number;
   demosThisWeek: number;
   leadsThisMonth: number;
+  emailsSentToday: number;
   recentAuditLogs: (AuditLog & { tenantName: string | null })[];
 }
 
@@ -59,6 +62,7 @@ export async function getAdminOverviewStats(
     activeDemosRes,
     demosWeekRes,
     leadsMonthRes,
+    emailsSentToday,
     auditRes,
   ] = await Promise.all([
     admin
@@ -85,6 +89,7 @@ export async function getAdminOverviewStats(
       .select('id', { count: 'exact', head: true })
       .eq('is_demo_data', false)
       .gte('created_at', monthStart),
+    getTodayEmailsSentCount(),
     admin
       .from('audit_logs')
       .select('*')
@@ -115,6 +120,7 @@ export async function getAdminOverviewStats(
     activeDemos: activeDemosRes.count ?? 0,
     demosThisWeek: demosWeekRes.count ?? 0,
     leadsThisMonth: leadsMonthRes.count ?? 0,
+    emailsSentToday,
     recentAuditLogs: logs.map((l) => ({
       ...l,
       tenantName: l.tenant_id ? (tenantNameMap.get(l.tenant_id) ?? null) : null,
@@ -398,4 +404,23 @@ export async function getAdminDemoRequests(): Promise<AdminDemoRequestRow[]> {
       pageVisits: visitCountMap.get(req.id) ?? 0,
     };
   });
+}
+
+export async function getRecentEmailLogs(limit = 15): Promise<EmailLog[]> {
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from('email_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit)
+      .returns<EmailLog[]>();
+
+    if (error) {
+      return [];
+    }
+    return data ?? [];
+  } catch {
+    return [];
+  }
 }

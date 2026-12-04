@@ -41,6 +41,7 @@ export function DemoSignupForm({
 
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [emailSent, setEmailSent] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -76,6 +77,7 @@ export function DemoSignupForm({
 
       const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        emailSent?: boolean;
         error?: string;
         fieldErrors?: Record<string, string>;
       } | null;
@@ -88,6 +90,7 @@ export function DemoSignupForm({
         return;
       }
 
+      setEmailSent(data.emailSent !== false);
       setSuccess(true);
     } catch {
       setError('Network error. Please check your connection and try again.');
@@ -104,9 +107,16 @@ export function DemoSignupForm({
         </div>
         <div className="space-y-1.5">
           <h2 className="text-xl font-bold">{dict.demo.successTitle}</h2>
-          <p className="text-sm font-medium text-foreground">
-            {dict.demo.successBody}
-          </p>
+          {emailSent ? (
+            <p className="text-sm font-medium text-foreground">
+              {dict.demo.successBody}
+            </p>
+          ) : (
+            <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+              Account created, but the email could not be sent. Please check
+              your WhatsApp or contact support for your login link.
+            </p>
+          )}
           <p className="text-xs leading-relaxed text-muted-foreground">
             {dict.demo.successHint}
           </p>

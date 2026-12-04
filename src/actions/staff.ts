@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { getCurrentUserWithTenant } from '@/lib/auth';
+import { sendEmail } from '@/lib/email';
+import { staffInviteTemplate } from '@/lib/email/templates';
 import { dict } from '@/lib/i18n';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantBlockReason } from '@/lib/tenant-status';
@@ -12,8 +14,14 @@ import {
 
 export interface CreateStaffActionState {
   success?: boolean;
+  emailSent?: boolean;
   message?: string;
   error?: string;
+  credentials?: {
+    email: string;
+    password: string;
+    loginUrl: string;
+  };
   fieldErrors?: {
     full_name?: string;
     email?: string;
@@ -107,11 +115,38 @@ export async function createStaffAction(
     return { error: 'Could not set up staff profile. Please try again.' };
   }
 
+  const appUrl = (
+    process.env.APP_URL?.trim() || 'http://localhost:3000'
+  ).replace(/\/+$/, '');
+  const loginUrl = `${appUrl}/login`;
+
+  const tpl = staffInviteTemplate({
+    staffName: parsed.data.full_name,
+    businessName: current.tenant.name,
+    loginUrl,
+    email: parsed.data.email,
+    password: parsed.data.password,
+  });
+
+  const emailRes = await sendEmail({
+    to: parsed.data.email,
+    ...tpl,
+    tenantId: current.tenant.id,
+  });
+
   revalidatePath('/app/settings');
 
   return {
     success: true,
-    message: dict.settings.staffAdded,
+    emailSent: emailRes.ok,
+    message: emailRes.ok
+      ? `${dict.settings.staffAdded} Login details were emailed to ${parsed.data.email}.`
+      : 'Account created, but the email could not be sent. Here are the details to share manually.',
+    credentials: {
+      email: parsed.data.email,
+      password: parsed.data.password,
+      loginUrl,
+    },
   };
 }
 

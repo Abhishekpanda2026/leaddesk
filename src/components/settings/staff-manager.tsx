@@ -151,9 +151,25 @@ export function StaffManager({ staff }: StaffManagerProps) {
             {state.success && state.message ? (
               <div
                 role="status"
-                className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-sm text-emerald-700 dark:text-emerald-400"
+                className={`space-y-1.5 rounded-lg border px-3.5 py-2.5 text-sm ${
+                  state.emailSent === false
+                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-300'
+                    : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                }`}
               >
-                {state.message}
+                <p className="font-medium">{state.message}</p>
+                {state.credentials ? (
+                  <div className="space-y-0.5 text-xs">
+                    <p>Login URL: {state.credentials.loginUrl}</p>
+                    <p>Email: {state.credentials.email}</p>
+                    <p>
+                      Password:{' '}
+                      <code className="font-mono font-semibold">
+                        {state.credentials.password}
+                      </code>
+                    </p>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 

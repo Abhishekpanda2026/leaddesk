@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { formatIstDateTime } from '@/lib/date';
 import { createDemoMagicToken } from '@/lib/demo/magic-token';
 import { seedDemoData } from '@/lib/demo/seed';
-import { sendDemoCredentialsEmail } from '@/lib/email/resend';
+import { sendEmail } from '@/lib/email';
+import { demoCredentialsTemplate } from '@/lib/email/templates';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantBlockReason } from '@/lib/tenant-status';
@@ -322,24 +323,36 @@ export async function POST(request: NextRequest) {
     )}`;
     const expiresAtLabel = formatIstDateTime(expiresAtIso);
 
-    await Promise.allSettled([
-      sendDemoCredentialsEmail({
+    const emailTemplate = demoCredentialsTemplate({
+      name,
+      businessName: tenant.name,
+      loginUrl,
+      magicLinkUrl,
+      email,
+      password,
+      expiresAtLabel,
+    });
+
+    const [emailResult] = await Promise.all([
+      sendEmail({
         to: email,
-        name,
-        loginUrl,
-        magicLinkUrl,
-        password,
-        expiresAtLabel,
+        ...emailTemplate,
+        tenantId: tenant.id,
       }),
-      getWhatsAppProvider().sendTemplate(
-        whatsapp,
-        'demo_welcome',
-        [loginUrl, email, password, magicLinkUrl, expiresAtLabel],
-        { tenantId: tenant.id, leadId: null }
-      ),
+      getWhatsAppProvider()
+        .sendTemplate(
+          whatsapp,
+          'demo_welcome',
+          [loginUrl, email, password, magicLinkUrl, expiresAtLabel],
+          { tenantId: tenant.id, leadId: null }
+        )
+        .catch(() => null),
     ]);
 
-    return NextResponse.json({ ok: true }, { status: 200 });
+    return NextResponse.json(
+      { ok: true, emailSent: emailResult.ok },
+      { status: 200 }
+    );
   } catch (err) {
     console.error('[POST /api/demo] provisioning failed:', err);
     if (createdUserId) {

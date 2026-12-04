@@ -98,11 +98,19 @@ export function CreateClientModal() {
 
             {state.success && state.credentials ? (
               <div key={formKey} className="space-y-4">
-                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-sm text-emerald-800 dark:text-emerald-300">
-                  Client <strong>{state.credentials.tenantName}</strong> created
-                  and welcome email sent. Save these credentials now (shown
-                  once):
-                </div>
+                {state.emailSent ? (
+                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-sm text-emerald-800 dark:text-emerald-300">
+                    Client <strong>{state.credentials.tenantName}</strong>{' '}
+                    created and welcome email sent. Save these credentials now
+                    (shown once):
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-sm text-amber-900 dark:text-amber-300">
+                    Account created, but the email could not be sent
+                    {state.emailError ? ` (${state.emailError})` : ''}. Here are
+                    the details to share manually:
+                  </div>
+                )}
 
                 <div className="space-y-1.5 rounded-lg border bg-muted/40 p-3.5 text-sm">
                   <p>
