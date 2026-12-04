@@ -102,15 +102,17 @@ npm run build
 
 ---
 
-## Cron Jobs (`vercel.json`)
+## Cron Jobs (`vercel.json` + GitHub Actions)
 
-| Endpoint | Schedule (UTC) | IST Equivalent | Purpose |
-| --- | --- | --- | --- |
-| `/api/cron/stale-leads` | `*/10 * * * *` | Every 10 minutes | Sends one grouped WhatsApp reminder per tenant for `new` leads > 20 min old without a prior reminder |
-| `/api/cron/weekly-report` | `30 3 * * 1` | Mondays 9:00 AM IST | Saves weekly metrics snapshot in `reports` and sends `weekly_report` WhatsApp summary |
-| `/api/cron/demo-maintenance` | `0 */6 * * *` | Every 6 hours | Expires ended 7-day demos and refreshes demo sample data older than 24 hours |
+Vercel Hobby allows up to 2 crons running at most once per day, so `vercel.json` runs the daily/weekly jobs and GitHub Actions (`.github/workflows/stale-leads-cron.yml`) runs the 10-minute stale-leads job for free:
 
-> **Vercel Plan Note:** Sub-daily crons (`*/10 * * * *`, `0 */6 * * *`) require **Vercel Pro**. On Vercel Hobby, only once-daily crons are allowed—either remove sub-daily entries from `vercel.json` or trigger `/api/cron/stale-leads` and `/api/cron/demo-maintenance` from an external scheduler (e.g., GitHub Actions or cron-job.org) with `Authorization: Bearer <CRON_SECRET>`.
+| Endpoint | Runner | Schedule (UTC) | IST Equivalent | Purpose |
+| --- | --- | --- | --- | --- |
+| `/api/cron/weekly-report` | Vercel Cron | `30 3 * * 1` | Mondays 9:00 AM IST | Saves weekly metrics snapshot in `reports` and sends `weekly_report` WhatsApp summary |
+| `/api/cron/demo-maintenance` | Vercel Cron | `30 18 * * *` | Daily 12:00 AM IST | Expires ended 7-day demos and refreshes demo sample data older than 24 hours |
+| `/api/cron/stale-leads` | GitHub Actions | `*/10 * * * *` | Every 10 minutes | Sends one grouped WhatsApp reminder per tenant for `new` leads > 20 min old without a prior reminder |
+
+To enable the 10-minute GitHub Actions cron, add `APP_URL` (your deployed Vercel URL) and `CRON_SECRET` under **GitHub Repo → Settings → Secrets and variables → Actions**.
 
 Manual local testing (`curl.exe` in PowerShell):
 ```powershell

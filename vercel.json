@@ -1,16 +1,12 @@
 {
   "crons": [
     {
-      "path": "/api/cron/stale-leads",
-      "schedule": "*/10 * * * *"
-    },
-    {
       "path": "/api/cron/weekly-report",
       "schedule": "30 3 * * 1"
     },
     {
       "path": "/api/cron/demo-maintenance",
-      "schedule": "0 */6 * * *"
+      "schedule": "30 18 * * *"
     }
   ]
 }
