@@ -1,0 +1,136 @@
+# LeadDesk
+
+Multi-tenant lead management SaaS for local Indian businesses (coaching institutes first, adaptable to clinics, gyms, and shops).
+
+Leads from ads and forms land in a mobile-first dashboard, trigger instant WhatsApp alerts to the business owner and auto-replies to the student, and let the team call or WhatsApp leads with one tap across statuses (`New`, `Called`, `Demo booked`, `Admitted`, `Lost`).
+
+---
+
+## Tech Stack
+
+- **Framework:** Next.js 16 (App Router, TypeScript, Turbopack, Cache Components)
+- **Styling:** Tailwind CSS v4 + shadcn/ui + Lucide icons
+- **Database & Auth:** Supabase (Postgres, Auth, `@supabase/ssr`, Row Level Security)
+- **Validation:** Zod
+- **Email:** Resend
+- **Hosting & Cron:** Vercel
+
+---
+
+## Roles & Multi-Tenancy
+
+- `super_admin` — manages all client tenants, plans, features, demo requests, and impersonation at `/admin`
+- `owner` — manages business settings, WhatsApp alerts, staff logins, messages log, reports, and leads at `/app/*`
+- `staff` — views, calls, WhatsApps, updates, and adds leads within their own tenant only
+
+Every business table carries `tenant_id` and enforces Row Level Security (`RLS`) via `current_tenant_id()`, `is_super_admin()`, and `is_tenant_owner()`. The Supabase `SUPABASE_SERVICE_ROLE_KEY` is strictly server-only (`src/lib/supabase/admin.ts` imports `'server-only'`) and is never exposed to client bundles.
+
+---
+
+## Local Setup
+
+1. **Install dependencies:**
+   ```powershell
+   npm install
+   ```
+
+2. **Create `.env.local`:**
+   ```powershell
+   Copy-Item .env.example .env.local
+   ```
+   Fill in your Supabase project URL, anon/publishable key, service role/secret key, `CRON_SECRET`, and `SUPER_ADMIN_*` credentials.
+
+3. **Apply Supabase SQL migrations** (in order, via **Supabase Dashboard → SQL Editor** or `supabase db push`):
+   1. `supabase/migrations/001_init.sql` — core tables, indexes, triggers, helper functions, RLS policies, grants
+   2. `supabase/migrations/002_grants.sql` — role grants (included in `001_init.sql`, safe to run independently if upgrading)
+   3. `supabase/migrations/003_demo_support.sql` — `demo_magic_tokens` and `demo_page_events`
+   4. `supabase/migrations/004_admin_audit_logs.sql` — `tenants.plan_expires_at` and `audit_logs`
+   5. `supabase/migrations/005_reports.sql` — weekly `reports` snapshot table
+
+4. **Seed your Super Admin account:**
+   ```powershell
+   npm run seed:super-admin
+   ```
+
+5. **Run the development server:**
+   ```powershell
+   npm run dev
+   ```
+   Open `http://localhost:3000/login` (or `http://localhost:3000/demo` for the 7-day self-serve demo).
+
+---
+
+## Environment Variables
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase public anon / publishable key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes | **Server-only** Supabase service role / secret key (never prefix with `NEXT_PUBLIC_`) |
+| `APP_URL` | Yes | Canonical base URL (e.g. `http://localhost:3000` or `https://app.yourdomain.com`) |
+| `CRON_SECRET` | Yes | Random secret protecting `/api/cron/*` and signing tokens |
+| `RESEND_API_KEY` | Optional | Resend API key (falls back to server console logging when unset) |
+| `EMAIL_FROM` | Optional | Verified sender address, e.g. `"LeadDesk <noreply@yourdomain.com>"` |
+| `WHATSAPP_PROVIDER` | Yes | `mock` (default, writes to `message_logs`) or `cloud` |
+| `WHATSAPP_TOKEN` | Cloud only | Meta WhatsApp Cloud API permanent System User token |
+| `WHATSAPP_PHONE_ID` | Cloud only | Meta WhatsApp Business Phone Number ID |
+| `VERIFY_TOKEN` | Optional | Meta Lead Ads webhook verification token (`/api/webhooks/meta`) |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Optional | Cloudflare Turnstile site key for `/demo` |
+| `TURNSTILE_SECRET_KEY` | Optional | Cloudflare Turnstile secret key |
+| `SUPER_ADMIN_EMAIL` | Seed only | Email for `npm run seed:super-admin` |
+| `SUPER_ADMIN_PASSWORD` | Seed only | Password (min 8 chars) for `npm run seed:super-admin` |
+| `SUPER_ADMIN_NAME` | Seed only | Display name for `super_admin` profile |
+
+---
+
+## Security & RLS Verification
+
+Run the automated tenant-isolation test against your Supabase project:
+
+```powershell
+npm run test:rls
+```
+
+This creates two temporary tenants (`Tenant A` and `Tenant B`), signs in as `Owner A` with the public anon key, proves `Owner A` cannot read, insert, or update `Tenant B`'s leads or read `demo_requests`, verifies unauthenticated `anon` access is blocked, and cleans up all test rows afterward.
+
+Other checks:
+```powershell
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+---
+
+## Cron Jobs (`vercel.json`)
+
+| Endpoint | Schedule (UTC) | IST Equivalent | Purpose |
+| --- | --- | --- | --- |
+| `/api/cron/stale-leads` | `*/10 * * * *` | Every 10 minutes | Sends one grouped WhatsApp reminder per tenant for `new` leads > 20 min old without a prior reminder |
+| `/api/cron/weekly-report` | `30 3 * * 1` | Mondays 9:00 AM IST | Saves weekly metrics snapshot in `reports` and sends `weekly_report` WhatsApp summary |
+| `/api/cron/demo-maintenance` | `0 */6 * * *` | Every 6 hours | Expires ended 7-day demos and refreshes demo sample data older than 24 hours |
+
+> **Vercel Plan Note:** Sub-daily crons (`*/10 * * * *`, `0 */6 * * *`) require **Vercel Pro**. On Vercel Hobby, only once-daily crons are allowed—either remove sub-daily entries from `vercel.json` or trigger `/api/cron/stale-leads` and `/api/cron/demo-maintenance` from an external scheduler (e.g., GitHub Actions or cron-job.org) with `Authorization: Bearer <CRON_SECRET>`.
+
+Manual local testing (`curl.exe` in PowerShell):
+```powershell
+curl.exe -H "Authorization: Bearer <CRON_SECRET>" "http://localhost:3000/api/cron/stale-leads"
+curl.exe -H "Authorization: Bearer <CRON_SECRET>" "http://localhost:3000/api/cron/weekly-report?force=1"
+curl.exe -H "Authorization: Bearer <CRON_SECRET>" "http://localhost:3000/api/cron/demo-maintenance"
+```
+
+---
+
+## Switching WhatsApp from Mock to Real Cloud API
+
+1. Create and verify a **Meta Business Portfolio** and add the **WhatsApp** product in Meta for Developers.
+2. Register a dedicated business phone number and copy its **Phone Number ID**.
+3. Create a **System User** in Meta Business Settings with `whatsapp_business_messaging` permission and generate a **permanent access token**.
+4. Submit all 4 Utility templates listed in [docs/whatsapp-templates.md](docs/whatsapp-templates.md) (`new_lead_alert`, `lead_auto_reply`, `stale_lead_reminder`, `weekly_report`) in **WhatsApp Manager → Message Templates** and wait for approval.
+5. Set these environment variables in `.env.local` (or Vercel Project Settings):
+   ```env
+   WHATSAPP_PROVIDER=cloud
+   WHATSAPP_TOKEN=<permanent-system-user-token>
+   WHATSAPP_PHONE_ID=<phone-number-id>
+   ```
+6. Send a test alert from `/app/settings` and verify delivery in `/app/messages`.

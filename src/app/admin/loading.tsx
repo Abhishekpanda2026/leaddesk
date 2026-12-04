@@ -1,0 +1,14 @@
+export default function AdminLoading() {
+  return (
+    <div className="space-y-4">
+      <div className="h-10 w-48 animate-pulse rounded-lg bg-muted" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="h-24 animate-pulse rounded-xl bg-muted" />
+        <div className="h-24 animate-pulse rounded-xl bg-muted" />
+        <div className="h-24 animate-pulse rounded-xl bg-muted" />
+        <div className="h-24 animate-pulse rounded-xl bg-muted" />
+      </div>
+      <div className="h-64 animate-pulse rounded-xl bg-muted" />
+    </div>
+  );
+}
